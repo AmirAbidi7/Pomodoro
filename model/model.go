@@ -9,18 +9,24 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+var (
+	defaultTime = time.Second * 20
+	breakTime   = time.Minute * 5
+)
+
 type model struct {
 	remaining time.Duration
 	spinner   spinner.Model
-	running   bool
+	isRunning bool
+	isOnBreak bool
 }
 
 func InitialModel() model {
 	s := spinner.New()
-	s.Spinner = spinner.Dot
+	s.Spinner = spinner.MiniDot
 	s.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("205"))
 
-	return model{spinner: s, remaining: time.Minute * 20, running: true}
+	return model{spinner: s, remaining: defaultTime, isRunning: true, isOnBreak: false}
 }
 
 func (m model) Init() tea.Cmd {
@@ -29,30 +35,48 @@ func (m model) Init() tea.Cmd {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+
 	case tea.KeyMsg:
 		switch msg.String() {
+
 		case "n":
-			m.remaining = time.Minute * 20
-			m.running = true
+			m.remaining = defaultTime
+			m.isRunning = true
+			m.isOnBreak = false
 			return m, nil
 		case "p":
-			m.running = !m.running
-			if m.running {
-				return m, nil
+			m.isRunning = !m.isRunning
+			if m.isRunning {
+				return m, m.spinner.Tick
 			}
 			return m, nil
 		case "q", "ctrl+c", "esc":
 			return m, tea.Quit
 		}
+
 	case tickMsg:
-		if m.running {
+		if m.isRunning {
 			m.remaining -= time.Second
 		}
+		if m.remaining != 0 {
+			return m, tickCmd()
+		}
+		if !m.isOnBreak {
+			m.remaining = breakTime
+		}
+		if m.isOnBreak {
+			m.remaining = defaultTime
+		}
+		m.isOnBreak = !m.isOnBreak
 		return m, tickCmd()
+
 	default:
-		var cmd tea.Cmd
-		m.spinner, cmd = m.spinner.Update(msg)
-		return m, cmd
+		if m.isRunning {
+			var cmd tea.Cmd
+			m.spinner, cmd = m.spinner.Update(msg)
+			return m, cmd
+		}
+		return m, nil
 	}
 	return m, nil
 }
