@@ -6,3 +6,6 @@ run:
 
 test:
 	go test ./...
+
+fix:
+	go fix ./...
